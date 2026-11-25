@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Classroom → WhatsApp
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.25
+// @version      5.26
 // @description  Вибір учнів у Google Classroom та підготовка повідомлення у WhatsApp
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -31,9 +31,9 @@
 
     const APP_NAME = 'Classroom → WhatsApp';
 
-    const SCRIPT_VERSION = '5.25';
+    const SCRIPT_VERSION = '5.26';
 
-    const SCRIPT_BUILD_TIMESTAMP = '8.10.26 09:16';
+    const SCRIPT_BUILD_TIMESTAMP = '25.11.26 16:26';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -1281,10 +1281,13 @@
             }
 
             const table = header.closest('.table-schedule');
-            const headerIndex =
-                [...header.parentElement.children].indexOf(header);
+            const dateHeaders = [...header.parentElement.children];
+            const headerIndex = dateHeaders.indexOf(header);
             const scoreHeader =
-                table?.querySelectorAll('tr')[1]?.children[headerIndex + 1];
+                getMriiaDateColumnCell(
+                    header,
+                    table?.querySelectorAll('tr')[1]
+                );
             const targetGroupId = scoreHeader?.getAttribute('data-group');
 
             if (!table || !targetGroupId) {
@@ -1362,7 +1365,7 @@
                 }
 
                 const row = uniqueRows[0];
-                const targetCell = row.children[headerIndex + 1];
+                const targetCell = getMriiaDateColumnCell(header, row);
 
                 if (!targetCell) {
 
@@ -1401,10 +1404,13 @@
 
                     }
 
-                    const cell = row.children[columnIndex + 1];
+                    const cell =
+                        getMriiaDateColumnCell(dateHeader, row);
                     const candidateGroupId =
-                        scoreHeaderRow?.children[columnIndex + 1]
-                            ?.getAttribute('data-group');
+                        getMriiaDateColumnCell(
+                            dateHeader,
+                            scoreHeaderRow
+                        )?.getAttribute('data-group');
 
                     if (!cell || !candidateGroupId) {
 
@@ -1642,6 +1648,52 @@
         });
 
         return grades;
+
+    }
+
+
+    function getMriiaDateColumnCell(dateHeader, row) {
+
+        if (!dateHeader || !row) {
+
+            return null;
+
+        }
+
+        const headerBounds = dateHeader.getBoundingClientRect();
+
+        if (headerBounds.width <= 0) {
+
+            return null;
+
+        }
+
+        return [...row.children]
+            .map(cell => {
+
+                const bounds = cell.getBoundingClientRect();
+                const overlap =
+                    Math.max(
+                        0,
+                        Math.min(headerBounds.right, bounds.right) -
+                        Math.max(headerBounds.left, bounds.left)
+                    );
+
+                return {
+                    cell,
+                    overlap,
+                    centerDistance: Math.abs(
+                        (bounds.left + bounds.right) / 2 -
+                        (headerBounds.left + headerBounds.right) / 2
+                    ),
+                };
+
+            })
+            .filter(item => item.overlap > 0)
+            .sort((left, right) =>
+                right.overlap - left.overlap ||
+                left.centerDistance - right.centerDistance
+            )[0]?.cell || null;
 
     }
 
