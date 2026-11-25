@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Classroom → WhatsApp
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.26
+// @version      5.27
 // @description  Вибір учнів у Google Classroom та підготовка повідомлення у WhatsApp
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -31,9 +31,9 @@
 
     const APP_NAME = 'Classroom → WhatsApp';
 
-    const SCRIPT_VERSION = '5.26';
+    const SCRIPT_VERSION = '5.27';
 
-    const SCRIPT_BUILD_TIMESTAMP = '25.11.26 16:26';
+    const SCRIPT_BUILD_TIMESTAMP = '25.11.26 16:37';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -1281,13 +1281,9 @@
             }
 
             const table = header.closest('.table-schedule');
-            const dateHeaders = [...header.parentElement.children];
-            const headerIndex = dateHeaders.indexOf(header);
+            const scoreHeaderRow = table?.querySelectorAll('tr')[1];
             const scoreHeader =
-                getMriiaDateColumnCell(
-                    header,
-                    table?.querySelectorAll('tr')[1]
-                );
+                getMriiaDateColumnCell(header, scoreHeaderRow);
             const targetGroupId = scoreHeader?.getAttribute('data-group');
 
             if (!table || !targetGroupId) {
@@ -1295,14 +1291,6 @@
                 throw new Error('Не вдалося визначити колонку оцінок.');
 
             }
-
-            const scoreHeaderRow = table.querySelectorAll('tr')[1];
-            const scopeAttributes = [
-                'data-subject-id',
-                'data-subgroup-name',
-                'data-educational-plan-id',
-                'data-class-name',
-            ];
 
             const rowsByName = new Map();
 
@@ -1375,132 +1363,77 @@
 
                 }
 
-                let selectedCell = null;
-                let selectedGroupId = null;
-                let selectedScoreValue = null;
-                let selectedColumnDate = '';
+                const dateHeaderClone = header.cloneNode(true);
+                dateHeaderClone
+                    .querySelectorAll('.mriia-date-actions')
+                    .forEach(dateActions => dateActions.remove());
 
-                for (let columnIndex = headerIndex; columnIndex >= 1; columnIndex--) {
+                const candidateDate =
+                    dateHeaderClone.innerText.replace(/\s+/g, ' ').trim();
+                const cell = targetCell;
+                const candidateGroupId = targetGroupId;
+                const absenceMarker =
+                    cell.querySelector('.table-eps-icon span._small')
+                        ?.textContent.trim().toLocaleUpperCase('uk-UA');
 
-                    const dateHeader = header.parentElement.children[columnIndex];
+                if (
+                    !/^\d{1,2}\/\d{1,2}$/.test(candidateDate) ||
+                    !candidateGroupId ||
+                    !cell.getAttribute('data-classlessonscoregroupid') ||
+                    cell.getAttribute('data-classlessonscoregroupid') !== candidateGroupId ||
+                    !['1', 'true'].includes(cell.getAttribute('data-is-available')) ||
+                    cell.getAttribute('data-can-change-teacher') !== 'true' ||
+                    cell.getAttribute('data-is-mark-editable') !== 'true' ||
+                    absenceMarker === 'Н' ||
+                    absenceMarker === 'H'
+                ) {
 
-                    if (!dateHeader) {
-
-                        continue;
-
-                    }
-
-                    const dateHeaderClone = dateHeader.cloneNode(true);
-                    dateHeaderClone
-                        .querySelectorAll('.mriia-date-actions')
-                        .forEach(dateActions => dateActions.remove());
-
-                    const candidateDate =
-                        dateHeaderClone.innerText.replace(/\s+/g, ' ').trim();
-
-                    if (!/^\d{1,2}\/\d{1,2}$/.test(candidateDate)) {
-
-                        continue;
-
-                    }
-
-                    const cell =
-                        getMriiaDateColumnCell(dateHeader, row);
-                    const candidateGroupId =
-                        getMriiaDateColumnCell(
-                            dateHeader,
-                            scoreHeaderRow
-                        )?.getAttribute('data-group');
-
-                    if (!cell || !candidateGroupId) {
-
-                        continue;
-
-                    }
-
-                    const sameScope = scopeAttributes.every(attribute =>
-                        cell.getAttribute(attribute) === targetCell.getAttribute(attribute)
-                    );
-
-                    if (
-                        !sameScope ||
-                        !cell.getAttribute('data-classlessonscoregroupid') ||
-                        cell.getAttribute('data-classlessonscoregroupid') !== candidateGroupId ||
-                        !['1', 'true'].includes(cell.getAttribute('data-is-available')) ||
-                        cell.getAttribute('data-can-change-teacher') !== 'true' ||
-                        cell.getAttribute('data-is-mark-editable') !== 'true'
-                    ) {
-
-                        continue;
-
-                    }
-
-                    const absenceMarker =
-                        cell.querySelector('.table-eps-icon span._small')
-                            ?.textContent.trim().toLocaleUpperCase('uk-UA');
-
-                    if (absenceMarker === 'Н' || absenceMarker === 'H') {
-
-                        continue;
-
-                    }
-
-                    const isEmpty =
-                        typeof pageWindow.isEmptyAutoScoreCell === 'function' &&
-                        typeof pageWindow.$ === 'function'
-                            ? pageWindow.isEmptyAutoScoreCell(pageWindow.$(cell))
-                            : cell.getAttribute('data-has-score') !== 'true' &&
-                                !cell.getAttribute('data-score-value-id') &&
-                                cell.getAttribute('data-is-comment-exist') !== 'true';
-
-                    if (!isEmpty) {
-
-                        continue;
-
-                    }
-
-                    let scoreValues = [];
-
-                    try {
-
-                        scoreValues = JSON.parse(
-                            cell.getAttribute('data-score-values') || '[]'
-                        );
-
-                    } catch (error) {
-
-                        log('Не вдалося прочитати допустимі оцінки клітинки:', error);
-
-                    }
-
-                    const scoreValue =
-                        scoreValues.find(item => String(item.Value) === grade.value);
-
-                    if (!scoreValue) {
-
-                        continue;
-
-                    }
-
-                    selectedCell = cell;
-                    selectedGroupId = candidateGroupId;
-                    selectedScoreValue = scoreValue;
-                    selectedColumnDate = candidateDate;
-
-                    break;
+                    skipped += 1;
+                    return;
 
                 }
 
-                if (!selectedCell) {
+                const isEmpty =
+                    typeof pageWindow.isEmptyAutoScoreCell === 'function' &&
+                    typeof pageWindow.$ === 'function'
+                        ? pageWindow.isEmptyAutoScoreCell(pageWindow.$(cell))
+                        : cell.getAttribute('data-has-score') !== 'true' &&
+                            !cell.getAttribute('data-score-value-id') &&
+                            cell.getAttribute('data-is-comment-exist') !== 'true';
+
+                if (!isEmpty) {
 
                     skipped += 1;
+                    return;
 
+                }
+
+                let scoreValues = [];
+
+                try {
+
+                    scoreValues = JSON.parse(
+                        cell.getAttribute('data-score-values') || '[]'
+                    );
+
+                } catch (error) {
+
+                    log('Не вдалося прочитати допустимі оцінки клітинки:', error);
+
+                }
+
+                const scoreValue =
+                    scoreValues.find(item => String(item.Value) === grade.value);
+
+                if (!scoreValue) {
+
+                    skipped += 1;
                     return;
 
                 }
 
                 const pupilId =
-                    selectedCell.getAttribute('data-pupilid');
+                    cell.getAttribute('data-pupilid');
 
                 if (!pupilId) {
 
@@ -1510,20 +1443,20 @@
 
                 }
 
-                const batch = batchesByGroup.get(selectedGroupId) || {
+                const batch = batchesByGroup.get(candidateGroupId) || {
                     scores: [],
                     dates: new Set(),
                 };
 
                 batch.scores.push({
                     PupilID: Number(pupilId),
-                    ScoreValueID: Number(selectedScoreValue.ID),
+                    ScoreValueID: Number(scoreValue.ID),
                     ScoreCharacteristicID:
-                        Number(selectedCell.getAttribute('data-educationalplancharachteristicid')) || null,
+                        Number(cell.getAttribute('data-educationalplancharachteristicid')) || null,
                 });
 
-                batch.dates.add(selectedColumnDate);
-                batchesByGroup.set(selectedGroupId, batch);
+                batch.dates.add(candidateDate);
+                batchesByGroup.set(candidateGroupId, batch);
 
             });
 
