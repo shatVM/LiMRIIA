@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.29
+// @version      5.30
 // @description  Вибір учнів у Google Classroom та підготовка повідомлення у WhatsApp
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -29,9 +29,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.29';
+    const SCRIPT_VERSION = '5.30';
 
-    const SCRIPT_BUILD_TIMESTAMP = '14.12.26 16:19';
+    const SCRIPT_BUILD_TIMESTAMP = '14.12.26 16:45';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -3636,6 +3636,19 @@
 
             }
 
+            const groupId =
+                getMriiaDateColumnCell(
+                    dateHeaders[columnIndex],
+                    rows[1]
+                )?.getAttribute('data-group');
+
+            // Колонка без групи оцінок — не дата журналу.
+            if (!groupId) {
+
+                continue;
+
+            }
+
             if (headerYear === null) {
 
                 headerYear =
@@ -3664,23 +3677,20 @@
 
             }
 
-            const groupId =
-                scoreHeaders[columnIndex + 1]?.getAttribute('data-group');
-
-            if (!groupId) {
-
-                continue;
-
-            }
-
             studentRows.forEach(row => {
 
-                const cell = row.children[columnIndex + 1];
+                const cell =
+                    getMriiaDateColumnCell(
+                        dateHeaders[columnIndex],
+                        row
+                    );
 
                 if (
                     !cell ||
                     cell.getAttribute('data-classlessonscoregroupid') !== groupId ||
-                    cell.getAttribute('data-is-available') !== '1'
+                    !['1', 'true'].includes(
+                        cell.getAttribute('data-is-available')
+                    )
                 ) {
 
                     return;
