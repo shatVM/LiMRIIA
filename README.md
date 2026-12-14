@@ -1,15 +1,15 @@
-# Classroom → WhatsApp
+# LiMRIIA
 
 Userscript для Google Classroom, WhatsApp Web і Мрія.
 
 ## Встановлення на кожному пристрої
 
 1. Встановіть Tampermonkey у Chrome.
-2. Відкрийте [посилання для встановлення скрипта](https://raw.githubusercontent.com/shatVM/Classroom---WhatsApp/main/script.js).
+2. Відкрийте [посилання для встановлення скрипта](https://raw.githubusercontent.com/shatVM/LiMRIIA/main/script.js).
 3. Підтвердьте встановлення в Tampermonkey.
 
 Скрипт потрібно встановити окремо на кожному пристрої. Tampermonkey перевіряє
-оновлення за постійною адресою GitHub; локальний Node.js сервер не потрібен.
+оновлення за постійною адресою GitHub.
 
 ## Публікація оновлення
 

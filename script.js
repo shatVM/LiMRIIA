@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Classroom → WhatsApp
+// @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.27
+// @version      5.28
 // @description  Вибір учнів у Google Classroom та підготовка повідомлення у WhatsApp
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -16,8 +16,8 @@
 // @grant        GM_deleteValue
 // @grant        GM_addValueChangeListener
 // @run-at       document-start
-// @updateURL    https://raw.githubusercontent.com/shatVM/Classroom---WhatsApp/main/script.js
-// @downloadURL  https://raw.githubusercontent.com/shatVM/Classroom---WhatsApp/main/script.js
+// @updateURL    https://raw.githubusercontent.com/shatVM/LiMRIIA/main/script.js
+// @downloadURL  https://raw.githubusercontent.com/shatVM/LiMRIIA/main/script.js
 // ==/UserScript==
 
 (function () {
@@ -29,9 +29,9 @@
     // НАЛАШТУВАННЯ
     // ============================================================
 
-    const APP_NAME = 'Classroom → WhatsApp';
+    const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.27';
+    const SCRIPT_VERSION = '5.28';
 
     const SCRIPT_BUILD_TIMESTAMP = '25.11.26 16:37';
 
