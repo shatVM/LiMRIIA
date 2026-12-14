@@ -1,13 +1,11 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.28
+// @version      5.29
 // @description  Вибір учнів у Google Classroom та підготовка повідомлення у WhatsApp
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
-// @match        https://school.mriia.gov.ua/Diary*
-// @match        https://school.mriia.gov.ua/SchoolDiaryPresence/*
-// @match        https://school.mriia.gov.ua/diaries/subjects/my*
+// @match        https://school.mriia.gov.ua/*
 // @grant        GM_setClipboard
 // @grant        GM_getClipboard
 // @grant        unsafeWindow
@@ -31,9 +29,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.28';
+    const SCRIPT_VERSION = '5.29';
 
-    const SCRIPT_BUILD_TIMESTAMP = '25.11.26 16:37';
+    const SCRIPT_BUILD_TIMESTAMP = '14.12.26 16:19';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -4739,7 +4737,67 @@
 
 
         startMriiaGradesDisplay();
-        startMriiaCompletionDisplay();
+
+
+        // --------------------------------------------------------
+        // Мрія — SPA: сторінка може змінюватися без перезавантаження,
+        // тому індикатор заповнення запускаємо при кожному переході.
+        // --------------------------------------------------------
+
+        let mriiaCompletionStarted =
+            false;
+
+        const startMriiaCompletionIfNeeded =
+            () => {
+
+                if (
+                    mriiaCompletionStarted ||
+                    location.pathname.replace(/\/+$/, '') !==
+                    '/diaries/subjects/my'
+                ) {
+
+                    return;
+
+                }
+
+                mriiaCompletionStarted =
+                    true;
+
+                startMriiaCompletionDisplay();
+
+            };
+
+
+        startMriiaCompletionIfNeeded();
+
+
+        let lastMriiaUrl =
+            location.href;
+
+        const checkMriiaRoute =
+            () => {
+
+                if (
+                    location.href ===
+                    lastMriiaUrl
+                ) {
+
+                    return;
+
+                }
+
+                lastMriiaUrl =
+                    location.href;
+
+                startMriiaCompletionIfNeeded();
+
+            };
+
+
+        window.addEventListener('popstate', checkMriiaRoute);
+        window.addEventListener('hashchange', checkMriiaRoute);
+
+        setInterval(checkMriiaRoute, 500);
     }
 
 
