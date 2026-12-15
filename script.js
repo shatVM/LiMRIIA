@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.30
-// @description  Вибір учнів у Google Classroom та підготовка повідомлення у WhatsApp
+// @version      5.31
+// @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
 // @match        https://school.mriia.gov.ua/*
+// @match        https://justclass.com.ua/*
 // @grant        GM_setClipboard
 // @grant        GM_getClipboard
 // @grant        unsafeWindow
@@ -29,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.30';
+    const SCRIPT_VERSION = '5.31';
 
-    const SCRIPT_BUILD_TIMESTAMP = '14.12.26 16:45';
+    const SCRIPT_BUILD_TIMESTAMP = '15.12.26 12:00';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -3920,6 +3921,11 @@
                     pointer-events: none;
                     box-sizing: border-box;
                 }
+                .mriia-diary-completion-badge.is-low {
+                    border-color: #e6a5a5;
+                    background: #fdeaea;
+                    color: #a12626;
+                }
             `;
             cardRoot.appendChild(style);
 
@@ -3938,6 +3944,8 @@
                     }
 
                     if (result.error) {
+
+                        badge.classList.remove('is-low');
 
                         if (badge.textContent !== '--%') {
 
@@ -3977,6 +3985,15 @@
                         badge.title = nextTitle;
 
                     }
+
+                    const percent = result.total
+                        ? Math.round(result.filled * 100 / result.total)
+                        : null;
+
+                    badge.classList.toggle(
+                        'is-low',
+                        percent !== null && percent < 50
+                    );
 
                 });
 
@@ -4709,6 +4726,398 @@
 
 
     // ============================================================
+    // JUSTCLASS — КОПІЮВАННЯ ОЦІНОК
+    // ============================================================
+
+    function startJustClass() {
+
+        const isHomeworkPage =
+            () => location.href.includes('/th/homeworks');
+
+        const getTargetCard =
+            () => {
+
+                const selector =
+                    isHomeworkPage()
+                        ? '.homeworks'
+                        : '.filter.ng-star-inserted';
+
+                return document.querySelector(selector);
+
+            };
+
+
+        let toastTimer =
+            null;
+
+        const showJustClassToast =
+            (message, isError = false) => {
+
+                let toast =
+                    document.getElementById('justclass-toast');
+
+                if (!toast) {
+
+                    toast =
+                        document.createElement('div');
+
+                    toast.id = 'justclass-toast';
+
+                    toast.style.cssText = `
+                        position: fixed;
+                        right: 20px;
+                        bottom: 20px;
+                        z-index: 999999;
+                        max-width: 320px;
+                        padding: 12px 18px;
+                        border-radius: 8px;
+                        color: #fff;
+                        font: 600 14px/1.35 sans-serif;
+                        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+                        opacity: 0;
+                        transform: translateY(10px);
+                        transition: opacity 0.2s ease, transform 0.2s ease;
+                        pointer-events: none;
+                    `;
+
+                    document.body.appendChild(toast);
+
+                }
+
+                toast.textContent =
+                    message;
+
+                toast.style.background =
+                    isError ? '#c62828' : '#2e7d32';
+
+                toast.style.opacity =
+                    '1';
+
+                toast.style.transform =
+                    'translateY(0)';
+
+                if (toastTimer !== null) {
+
+                    clearTimeout(toastTimer);
+
+                }
+
+                toastTimer =
+                    setTimeout(() => {
+
+                        toast.style.opacity = '0';
+                        toast.style.transform = 'translateY(10px)';
+                        toastTimer = null;
+
+                    }, 2500);
+
+            };
+
+
+        const collectJustClassGrades =
+            isHomework => {
+
+                const rows =
+                    document.querySelectorAll('.row.ng-star-inserted');
+
+                const result =
+                    {};
+
+                rows.forEach(row => {
+
+                    const nameEl =
+                        row.querySelector('.name');
+
+                    const gradeEl =
+                        row.querySelector('.grade');
+
+                    if (!nameEl || !gradeEl) {
+
+                        return;
+
+                    }
+
+                    const parts =
+                        nameEl.textContent
+                            .trim()
+                            .replace(/\s+/g, ' ')
+                            .split(' ');
+
+                    if (parts.length < 2) {
+
+                        return;
+
+                    }
+
+                    // «Прізвище Ім'я [По батькові]» → «Ім'я [По батькові] Прізвище»
+                    const fullName =
+                        [...parts.slice(1), parts[0]].join(' ');
+
+                    const rawGrade =
+                        gradeEl.textContent.trim();
+
+                    if (!rawGrade) {
+
+                        return;
+
+                    }
+
+                    let grade;
+
+                    if (isHomework) {
+
+                        grade =
+                            rawGrade;
+
+                    } else {
+
+                        const numericGrade =
+                            parseFloat(
+                                rawGrade.replace(',', '.')
+                            );
+
+                        if (!Number.isFinite(numericGrade)) {
+
+                            return;
+
+                        }
+
+                        grade =
+                            Math.round(numericGrade / 10);
+
+                    }
+
+                    result[fullName] =
+                        [String(grade)];
+
+                });
+
+                return result;
+
+            };
+
+
+        const copyJustClassGrades =
+            isHomework => {
+
+                const result =
+                    collectJustClassGrades(isHomework);
+
+                const names =
+                    Object.keys(result);
+
+                if (!names.length) {
+
+                    showJustClassToast(
+                        'Оцінки не знайдено',
+                        true
+                    );
+
+                    return;
+
+                }
+
+                const json =
+                    JSON.stringify(result);
+
+                copyToClipboard(json)
+                    .then(copied => {
+
+                        if (!copied) {
+
+                            showJustClassToast(
+                                'Не вдалося скопіювати',
+                                true
+                            );
+
+                            return;
+
+                        }
+
+                        showJustClassToast(
+                            `Скопійовано оцінок: ${names.length}`
+                        );
+
+                        log('JustClass:', json);
+
+                    })
+                    .catch(error => {
+
+                        log('JustClass: помилка копіювання:', error);
+
+                        showJustClassToast(
+                            'Не вдалося скопіювати',
+                            true
+                        );
+
+                    });
+
+            };
+
+
+        const insertButton =
+            targetCard => {
+
+                if (
+                    !targetCard ||
+                    document.getElementById('justclass-copy-btn')
+                ) {
+
+                    return false;
+
+                }
+
+                const isHomework =
+                    isHomeworkPage();
+
+                const button =
+                    document.createElement('button');
+
+                button.id =
+                    'justclass-copy-btn';
+
+                button.type =
+                    'button';
+
+                button.textContent =
+                    isHomework
+                        ? 'Копіювати оцінки ДЗ'
+                        : 'Копіювати оцінки JustClass';
+
+                button.style.cssText = `
+                    background-color: #4CAF50;
+                    color: #fff;
+                    padding: 10px 15px;
+                    border: none;
+                    border-radius: 5px;
+                    cursor: pointer;
+                    font-size: 16px;
+                    margin: 10px 0;
+                    display: block;
+                `;
+
+                button.addEventListener(
+                    'click',
+                    () => copyJustClassGrades(isHomework)
+                );
+
+                const parent =
+                    targetCard.parentElement;
+
+                const grandParent =
+                    parent?.parentElement;
+
+                if (grandParent) {
+
+                    grandParent.insertBefore(button, parent);
+
+                } else if (parent) {
+
+                    parent.insertBefore(button, targetCard);
+
+                } else {
+
+                    targetCard.before(button);
+
+                }
+
+                log('JustClass: кнопку додано');
+
+                return true;
+
+            };
+
+
+        const ensureButton =
+            () => {
+
+                const targetCard =
+                    getTargetCard();
+
+                if (!targetCard) {
+
+                    return;
+
+                }
+
+                // Після SPA-переходу кнопка могла зникнути разом зі старим DOM
+                const existing =
+                    document.getElementById('justclass-copy-btn');
+
+                if (existing) {
+
+                    if (document.contains(existing)) {
+
+                        return;
+
+                    }
+
+                    existing.remove();
+
+                }
+
+                insertButton(targetCard);
+
+            };
+
+
+        const start =
+            () => {
+
+                ensureButton();
+
+                if (document.body) {
+
+                    new MutationObserver(ensureButton).observe(
+                        document.body,
+                        {
+                            childList: true,
+                            subtree: true,
+                        }
+                    );
+
+                }
+
+            };
+
+
+        if (document.readyState === 'loading') {
+
+            document.addEventListener(
+                'DOMContentLoaded',
+                start,
+                { once: true }
+            );
+
+        } else {
+
+            start();
+
+        }
+
+
+        let lastJustClassUrl =
+            location.href;
+
+        setInterval(() => {
+
+            if (location.href === lastJustClassUrl) {
+
+                return;
+
+            }
+
+            lastJustClassUrl =
+                location.href;
+
+            ensureButton();
+
+        }, 500);
+
+    }
+
+
+    // ============================================================
     // ЗАПУСК
     // ============================================================
 
@@ -4808,6 +5217,16 @@
         window.addEventListener('hashchange', checkMriiaRoute);
 
         setInterval(checkMriiaRoute, 500);
+
+    } else if (
+        location.hostname ===
+        'justclass.com.ua'
+    ) {
+
+
+        startJustClass();
+
+
     }
 
 
