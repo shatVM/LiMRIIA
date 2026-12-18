@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.32
+// @version      5.33
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.32';
+    const SCRIPT_VERSION = '5.33';
 
-    const SCRIPT_BUILD_TIMESTAMP = '18.12.26 11:04';
+    const SCRIPT_BUILD_TIMESTAMP = '18.12.26 11:10';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -4050,6 +4050,25 @@
         const cardRowSelector =
             'div.flex.items-center.gap-1.min-w-0';
 
+        const classLabelPattern =
+            /^\d{1,2}[-‑–][А-ЯІЇЄҐA-Z]/i;
+
+        const markClassLabel = row => {
+
+            [...row.querySelectorAll('span')].forEach(label => {
+
+                const text = label.textContent.replace(/\s+/g, ' ').trim();
+
+                if (classLabelPattern.test(text)) {
+
+                    label.classList.add('mriia-class-label');
+
+                }
+
+            });
+
+        };
+
         const isClassCardRow = row => {
 
             const labels =
@@ -4057,7 +4076,7 @@
                     .map(label => label.textContent.replace(/\s+/g, ' ').trim());
 
             return labels.some(label =>
-                /^\d{1,2}[-‑–][А-ЯІЇЄҐA-Z]/i.test(label)
+                classLabelPattern.test(label)
             );
 
         };
@@ -4081,9 +4100,13 @@
                     display: inline-flex;
                     flex: 0 0 auto;
                     align-items: center;
-                    gap: 4px;
+                    gap: 3px;
                     margin-left: auto;
                     margin-right: 0;
+                }
+                .mriia-class-label {
+                    flex: 0 0 auto;
+                    white-space: nowrap;
                 }
                 .mriia-diary-completion-badge {
                     display: inline-flex;
@@ -4114,14 +4137,14 @@
                     flex: 0 0 auto;
                     align-items: center;
                     justify-content: center;
-                    min-width: 22px;
-                    height: 22px;
-                    padding: 0 5px;
+                    min-width: 18px;
+                    height: 18px;
+                    padding: 0 4px;
                     border: 1px solid #b7dfb9;
-                    border-radius: 11px;
+                    border-radius: 9px;
                     background: #e8f5e9;
                     color: #256029;
-                    font: 600 11px/1 sans-serif;
+                    font: 600 10px/1 sans-serif;
                     white-space: nowrap;
                     pointer-events: none;
                     box-sizing: border-box;
@@ -4390,6 +4413,8 @@
             ensureShadowStyle();
 
             cardRows.forEach(classGroupRow => {
+
+                markClassLabel(classGroupRow);
 
                 const link =
                     diaryLinksByRow.get(classGroupRow) ||
