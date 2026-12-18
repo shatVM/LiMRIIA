@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.35
+// @version      5.36
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.35';
+    const SCRIPT_VERSION = '5.36';
 
-    const SCRIPT_BUILD_TIMESTAMP = '18.12.26 11:17';
+    const SCRIPT_BUILD_TIMESTAMP = '18.12.26 11:22';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -4053,52 +4053,6 @@
         const classLabelPattern =
             /^\d{1,2}[-‑–][А-ЯІЇЄҐA-Z]/i;
 
-        const ensureClassLabelColumn = row => {
-
-            const existingColumn =
-                row.querySelector('.mriia-class-label-column');
-
-            if (existingColumn) {
-
-                return existingColumn;
-
-            }
-
-            const label =
-                [...row.querySelectorAll('span')].find(span => {
-
-                    if (
-                        span.closest('.mriia-diary-badges') ||
-                        span.classList.contains('mriia-class-label-column')
-                    ) {
-
-                        return false;
-
-                    }
-
-                    const text = span.textContent.replace(/\s+/g, ' ').trim();
-
-                    return classLabelPattern.test(text);
-
-                });
-
-            if (!label) {
-
-                return row;
-
-            }
-
-            label.classList.add('mriia-class-label');
-
-            const column = document.createElement('span');
-            column.className = 'mriia-class-label-column';
-            label.parentNode.insertBefore(column, label);
-            column.appendChild(label);
-
-            return column;
-
-        };
-
         const isClassCardRow = row => {
 
             const labels =
@@ -4126,26 +4080,18 @@
             const style = document.createElement('style');
             style.id = styleId;
             style.textContent = `
-                .mriia-class-label-column {
-                    display: inline-flex;
-                    flex: 0 0 auto;
-                    flex-direction: column;
-                    align-items: flex-start;
-                    gap: 2px;
-                    min-width: 0;
+                .mriia-class-card-row {
+                    flex-wrap: wrap;
                 }
                 .mriia-diary-badges {
                     display: flex;
-                    flex: 0 0 auto;
+                    flex: 1 0 100%;
                     flex-wrap: nowrap;
                     align-items: center;
                     gap: 3px;
+                    width: 100%;
                     margin-left: 0;
                     margin-right: 0;
-                }
-                .mriia-class-label {
-                    flex: 0 0 auto;
-                    white-space: nowrap;
                 }
                 .mriia-diary-completion-badge {
                     display: inline-flex;
@@ -4206,7 +4152,33 @@
 
         const ensureDiaryBadges = (classGroupRow, diaryUrl) => {
 
-            const column = ensureClassLabelColumn(classGroupRow);
+            classGroupRow.classList.add('mriia-class-card-row');
+
+            classGroupRow
+                .querySelectorAll('.mriia-class-label-column')
+                .forEach(column => {
+
+                    const parent = column.parentNode;
+                    const label = column.querySelector('.mriia-class-label');
+                    const oldGroup = column.querySelector('.mriia-diary-badges');
+
+                    if (label) {
+
+                        label.classList.remove('mriia-class-label');
+                        parent.insertBefore(label, column);
+
+                    }
+
+                    if (oldGroup) {
+
+                        parent.insertBefore(oldGroup, column);
+
+                    }
+
+                    column.remove();
+
+                });
+
             let group = classGroupRow.querySelector('.mriia-diary-badges');
 
             if (!group) {
@@ -4220,9 +4192,12 @@
 
             }
 
-            if (group.parentElement !== column) {
+            if (
+                group.parentElement !== classGroupRow ||
+                group !== classGroupRow.lastElementChild
+            ) {
 
-                column.appendChild(group);
+                classGroupRow.appendChild(group);
 
             }
 
