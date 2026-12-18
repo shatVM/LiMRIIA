@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.31
+// @version      5.32
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.31';
+    const SCRIPT_VERSION = '5.32';
 
-    const SCRIPT_BUILD_TIMESTAMP = '15.12.26 12:00';
+    const SCRIPT_BUILD_TIMESTAMP = '18.12.26 11:04';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -3610,6 +3610,184 @@
             rows.slice(2)
                 .filter(row => row.querySelector('.pupil .table-user'));
 
+        const cellHasScore = cell =>
+            cell.getAttribute('data-has-score') === 'true' ||
+            Boolean(cell.getAttribute('data-score-value-id'));
+
+        const getColumnText = element => {
+
+            if (!element) {
+
+                return '';
+
+            }
+
+            const clone = element.cloneNode(true);
+            clone
+                .querySelectorAll('.mriia-date-actions, .table-eps-icon')
+                .forEach(item => item.remove());
+
+            return clone.textContent
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLocaleLowerCase('uk-UA');
+
+        };
+
+        const getSummaryColumnLabels = columnIndex => {
+
+            const dateHeader = dateHeaders[columnIndex];
+
+            if (!dateHeader) {
+
+                return [];
+
+            }
+
+            const scoreHeader = getMriiaDateColumnCell(
+                dateHeader,
+                rows[1]
+            );
+
+            return [
+                getColumnText(dateHeader),
+                getColumnText(scoreHeader),
+            ];
+
+        };
+
+        const detectSummaryTerm = label => {
+
+            if (!label) {
+
+                return null;
+
+            }
+
+            const normalized = label.replace(/[’'`]/g, '').trim();
+
+            if (
+                /річн|рiчн/.test(normalized) ||
+                /^р$/.test(normalized)
+            ) {
+
+                return 'annual';
+
+            }
+
+            if (/семестр/.test(normalized)) {
+
+                if (
+                    /(^|[^а-яіїєґa-z])(іі|ii|2|друг(ий|ого|ому|а)?)(?=[^а-яіїєґa-z]|$)/.test(normalized)
+                ) {
+
+                    return 'semester2';
+
+                }
+
+                if (
+                    /(^|[^а-яіїєґa-z])(і|i|1|перш(ий|ого|ому|а)?)(?=[^а-яіїєґa-z]|$)/.test(normalized)
+                ) {
+
+                    return 'semester1';
+
+                }
+
+            }
+
+            if (/^(і|i)$/.test(normalized)) {
+
+                return 'semester1';
+
+            }
+
+            if (/^(іі|ii)$/.test(normalized)) {
+
+                return 'semester2';
+
+            }
+
+            return null;
+
+        };
+
+        const isFilledSummaryColumn = columnIndex => {
+
+            const header = dateHeaders[columnIndex];
+
+            if (!header || !studentRows.length) {
+
+                return false;
+
+            }
+
+            let expected = 0;
+            let filled = 0;
+
+            studentRows.forEach(row => {
+
+                const cell = getMriiaDateColumnCell(header, row);
+
+                if (!cell) {
+
+                    return;
+
+                }
+
+                const availability = cell.getAttribute('data-is-available');
+
+                if (
+                    availability !== null &&
+                    !['1', 'true'].includes(availability)
+                ) {
+
+                    return;
+
+                }
+
+                expected += 1;
+
+                if (cellHasScore(cell)) {
+
+                    filled += 1;
+
+                }
+
+            });
+
+            return expected > 0 && filled === expected;
+
+        };
+
+        const summaryColumns = {
+            semester1: [],
+            semester2: [],
+            annual: [],
+        };
+
+        for (let columnIndex = 1; columnIndex < dateHeaders.length; columnIndex++) {
+
+            const labels = getSummaryColumnLabels(columnIndex);
+            const term = detectSummaryTerm(labels[0]) ||
+                detectSummaryTerm(labels[1]);
+
+            if (term) {
+
+                summaryColumns[term].push(columnIndex);
+
+            }
+
+        }
+
+        const terms = {
+            semester1: summaryColumns.semester1.length > 0 &&
+                summaryColumns.semester1.every(isFilledSummaryColumn),
+            semester2: summaryColumns.semester2.length > 0 &&
+                summaryColumns.semester2.every(isFilledSummaryColumn),
+            annual: summaryColumns.annual.length > 0 &&
+                summaryColumns.annual.every(isFilledSummaryColumn),
+        };
+
         for (let columnIndex = 1; columnIndex < dateHeaders.length; columnIndex++) {
 
             const dateHeader = dateHeaders[columnIndex].cloneNode(true);
@@ -3710,10 +3888,7 @@
 
                 total += 1;
 
-                if (
-                    cell.getAttribute('data-has-score') === 'true' ||
-                    Boolean(cell.getAttribute('data-score-value-id'))
-                ) {
+                if (cellHasScore(cell)) {
 
                     filled += 1;
 
@@ -3723,7 +3898,7 @@
 
         }
 
-        return { total, filled };
+        return { total, filled, terms };
 
     }
 
@@ -3902,6 +4077,14 @@
             const style = document.createElement('style');
             style.id = styleId;
             style.textContent = `
+                .mriia-diary-badges {
+                    display: inline-flex;
+                    flex: 0 0 auto;
+                    align-items: center;
+                    gap: 4px;
+                    margin-left: auto;
+                    margin-right: 0;
+                }
                 .mriia-diary-completion-badge {
                     display: inline-flex;
                     flex: 0 0 auto;
@@ -3909,7 +4092,7 @@
                     justify-content: center;
                     min-width: 48px;
                     height: 30px;
-                    margin-left: auto;
+                    margin-left: 0;
                     margin-right: 0;
                     padding: 0 10px;
                     border: 1px solid #b7dfb9;
@@ -3926,22 +4109,108 @@
                     background: #fdeaea;
                     color: #a12626;
                 }
+                .mriia-diary-term-badge {
+                    display: inline-flex;
+                    flex: 0 0 auto;
+                    align-items: center;
+                    justify-content: center;
+                    min-width: 22px;
+                    height: 22px;
+                    padding: 0 5px;
+                    border: 1px solid #b7dfb9;
+                    border-radius: 11px;
+                    background: #e8f5e9;
+                    color: #256029;
+                    font: 600 11px/1 sans-serif;
+                    white-space: nowrap;
+                    pointer-events: none;
+                    box-sizing: border-box;
+                }
+                .mriia-diary-term-badge.is-unset {
+                    border-color: #e6a5a5;
+                    background: #fdeaea;
+                    color: #a12626;
+                }
             `;
             cardRoot.appendChild(style);
+
+        };
+
+        const termBadgeConfig = [
+            { key: 'semester1', label: 'І', title: 'Оцінка за І семестр' },
+            { key: 'semester2', label: 'ІІ', title: 'Оцінка за ІІ семестр' },
+            { key: 'annual', label: 'Р', title: 'Річна оцінка' },
+        ];
+
+        const ensureDiaryBadges = (classGroupRow, diaryUrl) => {
+
+            let group = classGroupRow.querySelector('.mriia-diary-badges');
+
+            if (!group) {
+
+                classGroupRow
+                    .querySelectorAll('.mriia-diary-completion-badge')
+                    .forEach(element => element.remove());
+
+                group = document.createElement('span');
+                group.className = 'mriia-diary-badges';
+                classGroupRow.appendChild(group);
+
+            }
+
+            if (group.dataset.diaryUrl === diaryUrl) {
+
+                return group;
+
+            }
+
+            group.dataset.diaryUrl = diaryUrl;
+            group.textContent = '';
+
+            termBadgeConfig.forEach(item => {
+
+                const termBadge = document.createElement('span');
+                termBadge.className = 'mriia-diary-term-badge is-unset';
+                termBadge.dataset.term = item.key;
+                termBadge.textContent = item.label;
+                termBadge.title = `${item.title}: підрахунок ще не завершено`;
+                group.appendChild(termBadge);
+
+            });
+
+            const completionBadge = document.createElement('span');
+            completionBadge.className = 'mriia-diary-completion-badge';
+            completionBadge.textContent = '--%';
+            completionBadge.title = 'Підрахунок заповнення журналу ще не завершено';
+            group.appendChild(completionBadge);
+
+            return group;
 
         };
 
         const setBadgeResult = (url, result) => {
 
             cardRoot
-                ?.querySelectorAll('.mriia-diary-completion-badge')
-                .forEach(badge => {
+                ?.querySelectorAll('.mriia-diary-badges')
+                .forEach(group => {
 
-                    if (badge.dataset.diaryUrl !== url) {
+                    if (group.dataset.diaryUrl !== url) {
 
                         return;
 
                     }
+
+                    const badge =
+                        group.querySelector('.mriia-diary-completion-badge');
+
+                    if (!badge) {
+
+                        return;
+
+                    }
+
+                    const termBadges =
+                        [...group.querySelectorAll('.mriia-diary-term-badge')];
 
                     if (result.error) {
 
@@ -3961,6 +4230,21 @@
                             badge.title = errorTitle;
 
                         }
+
+                        const termErrorTitle =
+                            `Не вдалося перевірити оцінку: ${result.error}`;
+
+                        termBadges.forEach(termBadge => {
+
+                            termBadge.classList.add('is-unset');
+
+                            if (termBadge.title !== termErrorTitle) {
+
+                                termBadge.title = termErrorTitle;
+
+                            }
+
+                        });
 
                         return;
 
@@ -3994,6 +4278,26 @@
                         'is-low',
                         percent !== null && percent < 50
                     );
+
+                    termBadges.forEach(termBadge => {
+
+                        const termKey = termBadge.dataset.term;
+                        const config = termBadgeConfig.find(
+                            item => item.key === termKey
+                        );
+                        const isSet = Boolean(result.terms?.[termKey]);
+                        const termTitle =
+                            `${config?.title || 'Оцінка'}: ${isSet ? 'виставлено' : 'не виставлено'}`;
+
+                        termBadge.classList.toggle('is-unset', !isSet);
+
+                        if (termBadge.title !== termTitle) {
+
+                            termBadge.title = termTitle;
+
+                        }
+
+                    });
 
                 });
 
@@ -4038,7 +4342,8 @@
                             `${result.filled}/${result.total}`,
                             result.total
                                 ? `${Math.round(result.filled * 100 / result.total)}%`
-                                : '--%'
+                                : '--%',
+                            result.terms
                         );
 
                     })
@@ -4099,25 +4404,7 @@
                     })()
                     : '';
 
-                let badge =
-                    classGroupRow.querySelector('.mriia-diary-completion-badge');
-
-                if (!badge) {
-
-                    badge = document.createElement('span');
-                    badge.className = 'mriia-diary-completion-badge';
-                    badge.dataset.diaryUrl = diaryUrl;
-                    badge.textContent = '--%';
-                    badge.title = 'Підрахунок заповнення журналу ще не завершено';
-                    classGroupRow.appendChild(badge);
-
-                } else if (badge.dataset.diaryUrl !== diaryUrl) {
-
-                    badge.dataset.diaryUrl = diaryUrl;
-                    badge.textContent = '--%';
-                    badge.title = 'Підрахунок заповнення журналу ще не завершено';
-
-                }
+                ensureDiaryBadges(classGroupRow, diaryUrl);
 
                 if (!diaryUrl) {
 
