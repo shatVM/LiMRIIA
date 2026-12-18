@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.36
+// @version      5.37
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.36';
+    const SCRIPT_VERSION = '5.37';
 
-    const SCRIPT_BUILD_TIMESTAMP = '18.12.26 11:22';
+    const SCRIPT_BUILD_TIMESTAMP = '18.12.26 15:15';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
