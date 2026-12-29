@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.45
+// @version      5.46
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.45';
+    const SCRIPT_VERSION = '5.46';
 
-    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 13:26';
+    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 13:30';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -2054,7 +2054,7 @@
     }
 
 
-    function isMriiaCellDeletable(cell) {
+    function isMriiaCellDeletable(cell, requireScoreGroup = true) {
 
         if (!cell) {
 
@@ -2074,10 +2074,25 @@
 
         }
 
-        if (
-            !cell.getAttribute('data-classlessonscoregroupid') ||
-            cell.getAttribute('data-can-change-teacher') !== 'true' ||
-            cell.getAttribute('data-is-mark-editable') !== 'true'
+        if (requireScoreGroup) {
+
+            if (
+                !cell.getAttribute('data-classlessonscoregroupid') ||
+                cell.getAttribute('data-can-change-teacher') !== 'true' ||
+                cell.getAttribute('data-is-mark-editable') !== 'true'
+            ) {
+
+                return false;
+
+            }
+
+        } else if (
+            ['0', 'false'].includes(
+                cell.getAttribute('data-can-change-teacher')
+            ) ||
+            ['0', 'false'].includes(
+                cell.getAttribute('data-is-mark-editable')
+            )
         ) {
 
             return false;
@@ -2275,7 +2290,12 @@
 
                 }
 
-                if (!isMriiaCellDeletable(cell)) {
+                if (
+                    !isMriiaCellDeletable(
+                        cell,
+                        deleteButton.dataset.columnType !== 'summary'
+                    )
+                ) {
 
                     if (mriiaCellHasScore(cell)) {
 
@@ -2380,6 +2400,41 @@
     }
 
 
+    function isMriiaSummaryColumnHeader(text) {
+
+        const normalized =
+            (text || '')
+                .replace(/[’'`]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLocaleLowerCase('uk-UA');
+
+        if (!normalized) {
+
+            return false;
+
+        }
+
+        if (/сем(?:естр)?\.?/.test(normalized)) {
+
+            return true;
+
+        }
+
+        if (
+            /річ|рiч|рік/.test(normalized) ||
+            /^р\.?$/.test(normalized)
+        ) {
+
+            return true;
+
+        }
+
+        return /^(і|i|іі|ii)$/.test(normalized);
+
+    }
+
+
     function initMriiaDateButtons() {
 
         if (location.pathname !== '/Diary') {
@@ -2387,6 +2442,12 @@
             return;
 
         }
+
+        const table =
+            document.querySelector('.table-schedule');
+
+        const headerRow =
+            table?.querySelector('tr');
 
         const dateHeaders =
             [...document.querySelectorAll('.table-schedule th')]
@@ -2397,15 +2458,36 @@
                     clone.querySelectorAll('.mriia-date-actions')
                         .forEach(button => button.remove());
 
+                    const label =
+                        clone.innerText.replace(/\s+/g, ' ').trim();
+
+                    let type = '';
+
+                    if (/^\d{1,2}\/\d{1,2}$/.test(label)) {
+
+                        type = 'date';
+
+                    } else if (
+                        header.parentElement === headerRow &&
+                        isMriiaSummaryColumnHeader(label)
+                    ) {
+
+                        type = 'summary';
+
+                    }
+
                     return {
                         header,
-                        date: clone.innerText.replace(/\s+/g, ' ').trim(),
+                        date: label,
+                        type,
                     };
 
                 })
-                .filter(item => /^\d{1,2}\/\d{1,2}$/.test(item.date));
+                .filter(item => item.type);
 
-        dateHeaders.forEach(({ header, date }) => {
+        dateHeaders.forEach(({ header, date, type }) => {
+            const isDateColumn = type === 'date';
+
             const columnIndex =
                 [...header.parentElement.children].indexOf(header);
 
@@ -2433,7 +2515,7 @@
             let importRow =
                 header.querySelector('.mriia-date-import-row');
 
-            if (!button) {
+            if (isDateColumn && !button) {
 
                 button = document.createElement('button');
                 button.type = 'button';
@@ -2470,56 +2552,60 @@
 
             }
 
-            if (!importRow) {
+            if (isDateColumn) {
 
-                importRow = document.createElement('div');
-                importRow.className = 'mriia-date-import-row';
+                if (!importRow) {
 
-            }
+                    importRow = document.createElement('div');
+                    importRow.className = 'mriia-date-import-row';
 
-            if (importRow.parentElement !== actions) {
+                }
 
-                actions.insertBefore(importRow, actions.firstChild);
+                if (importRow.parentElement !== actions) {
 
-            }
+                    actions.insertBefore(importRow, actions.firstChild);
 
-            if (button.parentElement !== importRow) {
+                }
 
-                importRow.appendChild(button);
+                if (button.parentElement !== importRow) {
 
-            }
+                    importRow.appendChild(button);
 
-            if (!bulkButton) {
+                }
 
-                bulkButton = document.createElement('button');
-                bulkButton.type = 'button';
-                bulkButton.className = 'mriia-bulk-grade-button';
-                bulkButton.textContent = '1-12';
-                bulkButton.title = 'Виставити одну оцінку всім учням';
-                bulkButton.setAttribute(
-                    'aria-label',
-                    'Виставити одну оцінку всім учням'
-                );
+                if (!bulkButton) {
 
-                bulkButton.addEventListener('click', event => {
-
-                    event.preventDefault();
-                    event.stopPropagation();
-
-                    openMriiaBulkGradePicker(
-                        header,
-                        date,
-                        bulkButton,
-                        button
+                    bulkButton = document.createElement('button');
+                    bulkButton.type = 'button';
+                    bulkButton.className = 'mriia-bulk-grade-button';
+                    bulkButton.textContent = '1-12';
+                    bulkButton.title = 'Виставити одну оцінку всім учням';
+                    bulkButton.setAttribute(
+                        'aria-label',
+                        'Виставити одну оцінку всім учням'
                     );
 
-                });
+                    bulkButton.addEventListener('click', event => {
 
-            }
+                        event.preventDefault();
+                        event.stopPropagation();
 
-            if (bulkButton.parentElement !== importRow) {
+                        openMriiaBulkGradePicker(
+                            header,
+                            date,
+                            bulkButton,
+                            button
+                        );
 
-                importRow.appendChild(bulkButton);
+                    });
+
+                }
+
+                if (bulkButton.parentElement !== importRow) {
+
+                    importRow.appendChild(bulkButton);
+
+                }
 
             }
 
@@ -2536,7 +2622,7 @@
 
             }
 
-            if (!randomButton) {
+            if (isDateColumn && !randomButton) {
 
                 randomButton = document.createElement('button');
                 randomButton.type = 'button';
@@ -2564,7 +2650,10 @@
 
             }
 
-            if (randomButton.parentElement !== actionRow) {
+            if (
+                isDateColumn &&
+                randomButton.parentElement !== actionRow
+            ) {
 
                 actionRow.appendChild(randomButton);
 
@@ -2605,12 +2694,18 @@
 
             }
 
-            button.dataset.columnIndex = String(columnIndex);
-            bulkButton.dataset.columnIndex = String(columnIndex);
-            randomButton.dataset.columnIndex = String(columnIndex);
+            if (isDateColumn) {
+
+                button.dataset.columnIndex = String(columnIndex);
+                bulkButton.dataset.columnIndex = String(columnIndex);
+                randomButton.dataset.columnIndex = String(columnIndex);
+                updateMriiaDateButtonState(button);
+
+            }
+
             deleteButton.dataset.columnIndex = String(columnIndex);
             deleteButton.dataset.date = date;
-            updateMriiaDateButtonState(button);
+            deleteButton.dataset.columnType = type;
 
         });
 
