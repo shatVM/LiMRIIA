@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.37
+// @version      5.38
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.37';
+    const SCRIPT_VERSION = '5.38';
 
-    const SCRIPT_BUILD_TIMESTAMP = '18.12.26 15:15';
+    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:02';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -1918,6 +1918,337 @@
     }
 
 
+    function mriiaCellHasScore(cell) {
+
+        return Boolean(cell) && (
+            cell.getAttribute('data-has-score') === 'true' ||
+            Boolean(cell.getAttribute('data-score-value-id'))
+        );
+
+    }
+
+
+    function isMriiaCellDeletable(cell) {
+
+        if (!cell) {
+
+            return false;
+
+        }
+
+        const availability =
+            cell.getAttribute('data-is-available');
+
+        if (
+            availability !== null &&
+            !['1', 'true'].includes(availability)
+        ) {
+
+            return false;
+
+        }
+
+        if (
+            !cell.getAttribute('data-classlessonscoregroupid') ||
+            cell.getAttribute('data-can-change-teacher') !== 'true' ||
+            cell.getAttribute('data-is-mark-editable') !== 'true'
+        ) {
+
+            return false;
+
+        }
+
+        const absenceMarker =
+            cell.querySelector('.table-eps-icon span._small')
+                ?.textContent.trim().toLocaleUpperCase('uk-UA');
+
+        return absenceMarker !== 'Н' && absenceMarker !== 'H';
+
+    }
+
+
+    function dispatchMriiaCellClick(cell) {
+
+        cell.scrollIntoView({
+            block: 'center',
+            inline: 'center',
+        });
+
+        const bounds = cell.getBoundingClientRect();
+        const x = bounds.left + bounds.width / 2;
+        const y = bounds.top + bounds.height / 2;
+        const target = document.elementFromPoint(x, y) || cell;
+
+        const eventTypes = [
+            ['pointerdown', 1],
+            ['mousedown', 1],
+            ['pointerup', 0],
+            ['mouseup', 0],
+            ['click', 0],
+        ];
+
+        eventTypes.forEach(([type, buttons]) => {
+
+            const EventConstructor =
+                type.startsWith('pointer') &&
+                typeof PointerEvent === 'function'
+                    ? PointerEvent
+                    : MouseEvent;
+
+            target.dispatchEvent(
+                new EventConstructor(type, {
+                    bubbles: true,
+                    cancelable: true,
+                    view: window,
+                    clientX: x,
+                    clientY: y,
+                    button: 0,
+                    buttons,
+                })
+            );
+
+        });
+
+    }
+
+
+    function dispatchMriiaDeleteKey(target) {
+
+        const init = {
+            key: 'Delete',
+            code: 'Delete',
+            keyCode: 46,
+            which: 46,
+            bubbles: true,
+            cancelable: true,
+        };
+
+        ['keydown', 'keyup'].forEach(type => {
+
+            const event = new KeyboardEvent(type, init);
+
+            Object.defineProperty(event, 'keyCode', { value: 46 });
+            Object.defineProperty(event, 'which', { value: 46 });
+
+            target.dispatchEvent(event);
+
+        });
+
+    }
+
+
+    async function deleteMriiaColumnGrades(header, date, deleteButton) {
+
+        if (deleteButton.dataset.deleting === 'true') {
+
+            return;
+
+        }
+
+        const initialTable = header.closest('.table-schedule');
+
+        if (!initialTable) {
+
+            showMriiaPanelNotice('Не вдалося знайти таблицю журналу.');
+
+            return;
+
+        }
+
+        if (
+            typeof window.confirm === 'function' &&
+            !window.confirm(`Видалити всі оцінки у стовпчику за ${date}?`)
+        ) {
+
+            return;
+
+        }
+
+        document
+            .querySelectorAll('#mriia-bulk-grade-picker, #mriia-random-grade-picker')
+            .forEach(picker => picker.remove());
+
+        const columnIndex = Number(deleteButton.dataset.columnIndex);
+
+        deleteButton.dataset.deleting = 'true';
+        deleteButton.setAttribute('aria-pressed', 'true');
+        deleteButton.classList.add('is-selected');
+        showMriiaPanelNotice(`Видаляю оцінки за ${date}…`);
+
+        let deleted = 0;
+        let skipped = 0;
+        let failed = 0;
+
+        const getFreshContext = () => {
+
+            const table =
+                document.querySelector('.table-schedule') ||
+                initialTable;
+
+            let currentHeader =
+                header.isConnected
+                    ? header
+                    : null;
+
+            if (!currentHeader) {
+
+                const headerRow =
+                    table.querySelectorAll('tr')[0];
+
+                currentHeader =
+                    headerRow?.children[columnIndex] || null;
+
+            }
+
+            const rows =
+                [...table.querySelectorAll('tr')]
+                    .slice(2)
+                    .filter(row =>
+                        row.querySelector('.pupil .table-user')
+                    );
+
+            return {
+                table,
+                header: currentHeader,
+                rows,
+            };
+
+        };
+
+        try {
+
+            let rowIndex = 0;
+
+            while (true) {
+
+                const context = getFreshContext();
+
+                if (
+                    !context.header ||
+                    rowIndex >= context.rows.length
+                ) {
+
+                    break;
+
+                }
+
+                const row = context.rows[rowIndex];
+                rowIndex += 1;
+
+                const cell =
+                    getMriiaDateColumnCell(context.header, row);
+
+                if (!cell) {
+
+                    continue;
+
+                }
+
+                if (!isMriiaCellDeletable(cell)) {
+
+                    if (mriiaCellHasScore(cell)) {
+
+                        skipped += 1;
+
+                    }
+
+                    continue;
+
+                }
+
+                if (!mriiaCellHasScore(cell)) {
+
+                    continue;
+
+                }
+
+                dispatchMriiaCellClick(cell);
+                await sleep(200);
+
+                const modal =
+                    document.querySelector('.mrmodal .mrmodal-content');
+
+                const activeElement =
+                    document.activeElement &&
+                    document.activeElement !== document.body
+                        ? document.activeElement
+                        : null;
+
+                const keyTarget =
+                    activeElement &&
+                    (!modal || modal.contains(activeElement))
+                        ? activeElement
+                        : modal || cell;
+
+                dispatchMriiaDeleteKey(keyTarget);
+
+                let isDeleted = false;
+
+                for (let attempt = 0; attempt < 15; attempt++) {
+
+                    await sleep(100);
+
+                    const freshContext = getFreshContext();
+                    const freshRow =
+                        freshContext.rows[rowIndex - 1];
+
+                    const freshCell =
+                        freshRow && freshContext.header
+                            ? getMriiaDateColumnCell(
+                                freshContext.header,
+                                freshRow
+                            )
+                            : cell;
+
+                    if (
+                        freshCell &&
+                        !mriiaCellHasScore(freshCell)
+                    ) {
+
+                        isDeleted = true;
+                        break;
+
+                    }
+
+                }
+
+                if (isDeleted) {
+
+                    deleted += 1;
+
+                } else {
+
+                    failed += 1;
+                    log(
+                        `Не вдалося видалити оцінку в рядку ${rowIndex}`
+                    );
+
+                }
+
+            }
+
+            showMriiaPanelNotice(
+                `Стовпчик ${date}: видалено ${deleted}, пропущено ${skipped}, не вдалося ${failed}.`
+            );
+
+        } catch (error) {
+
+            log('Видалення оцінок не виконано:', error);
+            showMriiaPanelNotice(
+                `Видалення не виконано: ${error.message}`
+            );
+
+        } finally {
+
+            deleteButton.dataset.deleting = 'false';
+            deleteButton.setAttribute('aria-pressed', 'false');
+            deleteButton.classList.remove('is-selected');
+
+        }
+
+    }
+
+
     function initMriiaDateButtons() {
 
         if (location.pathname !== '/Diary') {
@@ -1961,6 +2292,9 @@
 
             let randomButton =
                 header.querySelector('.mriia-random-grade-button');
+
+            let deleteButton =
+                header.querySelector('.mriia-delete-grades-button');
 
             if (!button) {
 
@@ -2073,9 +2407,45 @@
 
             }
 
+            if (!deleteButton) {
+
+                deleteButton = document.createElement('button');
+                deleteButton.type = 'button';
+                deleteButton.className = 'mriia-delete-grades-button';
+                deleteButton.textContent = '🗑';
+                deleteButton.title = `Видалити всі оцінки у стовпчику за ${date}`;
+                deleteButton.setAttribute(
+                    'aria-label',
+                    `Видалити всі оцінки у стовпчику за ${date}`
+                );
+                deleteButton.setAttribute('aria-pressed', 'false');
+                deleteButton.dataset.deleting = 'false';
+
+                deleteButton.addEventListener('click', event => {
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    deleteMriiaColumnGrades(
+                        header,
+                        date,
+                        deleteButton
+                    );
+
+                });
+
+            }
+
+            if (deleteButton.parentElement !== actions) {
+
+                actions.appendChild(deleteButton);
+
+            }
+
             button.dataset.columnIndex = String(columnIndex);
             bulkButton.dataset.columnIndex = String(columnIndex);
             randomButton.dataset.columnIndex = String(columnIndex);
+            deleteButton.dataset.columnIndex = String(columnIndex);
             updateMriiaDateButtonState(button);
 
         });
@@ -4680,6 +5050,220 @@
         hideScoreEditor();
         document.addEventListener('DOMContentLoaded', hideScoreEditor, { once: true });
 
+
+        const deletedGradeToastStyleId =
+            'mriia-deleted-grade-toast-hidden-style';
+
+        const deletedGradeToastClass =
+            'mriia-deleted-grade-toast-hidden';
+
+        const deletedGradeToastText =
+            'оцінку видалено';
+
+        const normalizeToastText = value =>
+            (value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+        const ensureDeletedGradeToastStyle = () => {
+
+            if (
+                document.getElementById(deletedGradeToastStyleId) ||
+                !document.documentElement
+            ) {
+
+                return;
+
+            }
+
+            const style = document.createElement('style');
+            style.id = deletedGradeToastStyleId;
+            style.textContent = `
+                .${deletedGradeToastClass} {
+                    display: none !important;
+                    visibility: hidden !important;
+                    opacity: 0 !important;
+                    pointer-events: none !important;
+                }
+            `;
+            (document.head || document.documentElement).appendChild(style);
+
+        };
+
+        const hideDeletedGradeToast = root => {
+
+            if (
+                !root ||
+                (root.nodeType !== 1 &&
+                    root.nodeType !== 3 &&
+                    root.nodeType !== 11)
+            ) {
+
+                return;
+
+            }
+
+            const rawText =
+                root.nodeType === 3
+                    ? root.nodeValue
+                    : root.textContent;
+
+            if (
+                !rawText ||
+                !rawText.toLowerCase().includes('видалено')
+            ) {
+
+                return;
+
+            }
+
+            const normalizedRootText =
+                normalizeToastText(rawText);
+
+            if (!normalizedRootText.includes(deletedGradeToastText)) {
+
+                return;
+
+            }
+
+            let element =
+                root.nodeType === 3
+                    ? root.parentElement
+                    : root;
+
+            if (!element) {
+
+                return;
+
+            }
+
+            if (element.nodeType === 11) {
+
+                element = element.host || null;
+
+            }
+
+            if (!element || element.nodeType !== 1) {
+
+                return;
+
+            }
+
+            const matchingElements =
+                [...element.querySelectorAll('*')]
+                    .filter(node =>
+                        normalizeToastText(node.textContent)
+                            .includes(deletedGradeToastText)
+                    );
+
+            if (matchingElements.length) {
+
+                element = matchingElements.reduce(
+                    (deepest, node) =>
+                        deepest.contains(node) ? node : deepest,
+                    matchingElements[0]
+                );
+
+            }
+
+            let toastElement = element;
+            let parent = element.parentElement;
+
+            while (
+                parent &&
+                parent !== document.body &&
+                parent !== document.documentElement
+            ) {
+
+                const parentText =
+                    normalizeToastText(parent.textContent);
+
+                if (
+                    !parentText.includes(deletedGradeToastText) ||
+                    parentText.length > deletedGradeToastText.length + 30
+                ) {
+
+                    break;
+
+                }
+
+                toastElement = parent;
+
+                const position =
+                    getComputedStyle(parent).position;
+
+                if (
+                    position === 'fixed' ||
+                    position === 'absolute'
+                ) {
+
+                    break;
+
+                }
+
+                parent = parent.parentElement;
+
+            }
+
+            if (
+                !toastElement.classList.contains(
+                    deletedGradeToastClass
+                )
+            ) {
+
+                ensureDeletedGradeToastStyle();
+                toastElement.classList.add(deletedGradeToastClass);
+
+            }
+
+        };
+
+        const deletedGradeToastObserver =
+            new MutationObserver(records => {
+
+                records.forEach(record => {
+
+                    if (record.type === 'childList') {
+
+                        record.addedNodes.forEach(node => {
+
+                            hideDeletedGradeToast(node);
+
+                        });
+
+                    } else if (record.type === 'characterData') {
+
+                        hideDeletedGradeToast(record.target);
+
+                    }
+
+                });
+
+            });
+
+        if (document.documentElement) {
+
+            deletedGradeToastObserver.observe(
+                document.documentElement,
+                {
+                    childList: true,
+                    subtree: true,
+                    characterData: true,
+                }
+            );
+
+        }
+
+        document.addEventListener(
+            'DOMContentLoaded',
+            () => {
+
+                hideDeletedGradeToast(document.body);
+                ensureDeletedGradeToastStyle();
+
+            },
+            { once: true }
+        );
+
+
         const styleId = 'mriia-compact-journal-style';
 
         function applyCompactGrades() {
@@ -4743,7 +5327,7 @@
                         align-items: center;
                         justify-content: center;
                         gap: 1px;
-                        height: 44px;
+                        height: 60px;
                         margin: 0 auto;
                     }
                     .mriia-compact-journal .mriia-date-column-button {
@@ -4796,6 +5380,29 @@
                     }
                     .mriia-compact-journal .mriia-random-grade-button:hover {
                         background: #a5d6a7;
+                    }
+                    .mriia-compact-journal .mriia-delete-grades-button {
+                        display: inline-flex;
+                        flex: 0 0 14px;
+                        width: 22px;
+                        height: 14px;
+                        align-items: center;
+                        justify-content: center;
+                        margin: 0;
+                        padding: 0;
+                        border: 0;
+                        border-radius: 3px;
+                        background: #d93025;
+                        color: #fff;
+                        cursor: pointer;
+                        font: 600 10px/14px sans-serif;
+                    }
+                    .mriia-compact-journal .mriia-delete-grades-button:hover {
+                        background: #b31414;
+                    }
+                    .mriia-compact-journal .mriia-delete-grades-button.is-selected {
+                        opacity: .55;
+                        cursor: wait;
                     }
                     #mriia-bulk-grade-picker,
                     #mriia-random-grade-picker {
