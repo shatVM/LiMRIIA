@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.40
+// @version      5.41
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.40';
+    const SCRIPT_VERSION = '5.41';
 
-    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:25';
+    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:33';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -2298,6 +2298,9 @@
             let actionRow =
                 header.querySelector('.mriia-date-action-row');
 
+            let importRow =
+                header.querySelector('.mriia-date-import-row');
+
             if (!button) {
 
                 button = document.createElement('button');
@@ -2335,9 +2338,22 @@
 
             }
 
-            if (button.parentElement !== actions) {
+            if (!importRow) {
 
-                actions.appendChild(button);
+                importRow = document.createElement('div');
+                importRow.className = 'mriia-date-import-row';
+
+            }
+
+            if (importRow.parentElement !== actions) {
+
+                actions.insertBefore(importRow, actions.firstChild);
+
+            }
+
+            if (button.parentElement !== importRow) {
+
+                importRow.appendChild(button);
 
             }
 
@@ -2369,9 +2385,9 @@
 
             }
 
-            if (bulkButton.parentElement !== actions) {
+            if (bulkButton.parentElement !== importRow) {
 
-                actions.appendChild(bulkButton);
+                importRow.appendChild(bulkButton);
 
             }
 
@@ -5358,14 +5374,23 @@
                         align-items: center;
                         justify-content: center;
                         gap: 1px;
-                        height: 60px;
+                        height: 30px;
                         margin: 0 auto;
                     }
+                    .mriia-compact-journal .mriia-date-import-row,
                     .mriia-compact-journal .mriia-date-action-row {
                         display: flex;
                         align-items: center;
                         justify-content: center;
                         gap: 1px;
+                    }
+                    .mriia-compact-journal .mriia-date-import-row .mriia-date-column-button {
+                        flex: 0 0 22px;
+                        width: 22px;
+                    }
+                    .mriia-compact-journal .mriia-date-import-row .mriia-bulk-grade-button {
+                        flex: 0 0 34px;
+                        width: 34px;
                     }
                     .mriia-compact-journal .mriia-date-action-row .mriia-random-grade-button {
                         flex: 0 0 34px;
