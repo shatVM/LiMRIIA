@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.39
+// @version      5.40
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.39';
+    const SCRIPT_VERSION = '5.40';
 
-    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:06';
+    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:25';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -5072,11 +5072,18 @@
         const deletedGradeToastClass =
             'mriia-deleted-grade-toast-hidden';
 
-        const deletedGradeToastText =
-            'оцінку видалено';
+        const hiddenToastTexts = [
+            'оцінку видалено',
+            'відвідування виставлено',
+        ];
 
         const normalizeToastText = value =>
             (value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+        const getMatchingToastText = normalizedText =>
+            hiddenToastTexts.find(toastText =>
+                normalizedText.includes(toastText)
+            ) || '';
 
         const ensureDeletedGradeToastStyle = () => {
 
@@ -5121,19 +5128,28 @@
                     ? root.nodeValue
                     : root.textContent;
 
+            if (!rawText) {
+
+                return;
+
+            }
+
+            const rawTextLower =
+                rawText.toLowerCase();
+
             if (
-                !rawText ||
-                !rawText.toLowerCase().includes('видалено')
+                !rawTextLower.includes('видалено') &&
+                !rawTextLower.includes('виставлено')
             ) {
 
                 return;
 
             }
 
-            const normalizedRootText =
-                normalizeToastText(rawText);
+            const matchedToastText =
+                getMatchingToastText(normalizeToastText(rawText));
 
-            if (!normalizedRootText.includes(deletedGradeToastText)) {
+            if (!matchedToastText) {
 
                 return;
 
@@ -5166,7 +5182,7 @@
                 [...element.querySelectorAll('*')]
                     .filter(node =>
                         normalizeToastText(node.textContent)
-                            .includes(deletedGradeToastText)
+                            .includes(matchedToastText)
                     );
 
             if (matchingElements.length) {
@@ -5192,8 +5208,8 @@
                     normalizeToastText(parent.textContent);
 
                 if (
-                    !parentText.includes(deletedGradeToastText) ||
-                    parentText.length > deletedGradeToastText.length + 30
+                    !parentText.includes(matchedToastText) ||
+                    parentText.length > matchedToastText.length + 30
                 ) {
 
                     break;
