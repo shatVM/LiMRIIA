@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.38
+// @version      5.39
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.38';
+    const SCRIPT_VERSION = '5.39';
 
-    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:02';
+    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:06';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -1999,7 +1999,6 @@
                 new EventConstructor(type, {
                     bubbles: true,
                     cancelable: true,
-                    view: window,
                     clientX: x,
                     clientY: y,
                     button: 0,
@@ -2296,6 +2295,9 @@
             let deleteButton =
                 header.querySelector('.mriia-delete-grades-button');
 
+            let actionRow =
+                header.querySelector('.mriia-date-action-row');
+
             if (!button) {
 
                 button = document.createElement('button');
@@ -2373,6 +2375,19 @@
 
             }
 
+            if (!actionRow) {
+
+                actionRow = document.createElement('div');
+                actionRow.className = 'mriia-date-action-row';
+
+            }
+
+            if (actionRow.parentElement !== actions) {
+
+                actions.appendChild(actionRow);
+
+            }
+
             if (!randomButton) {
 
                 randomButton = document.createElement('button');
@@ -2401,9 +2416,9 @@
 
             }
 
-            if (randomButton.parentElement !== actions) {
+            if (randomButton.parentElement !== actionRow) {
 
-                actions.appendChild(randomButton);
+                actionRow.appendChild(randomButton);
 
             }
 
@@ -2436,9 +2451,9 @@
 
             }
 
-            if (deleteButton.parentElement !== actions) {
+            if (deleteButton.parentElement !== actionRow) {
 
-                actions.appendChild(deleteButton);
+                actionRow.appendChild(deleteButton);
 
             }
 
@@ -5329,6 +5344,20 @@
                         gap: 1px;
                         height: 60px;
                         margin: 0 auto;
+                    }
+                    .mriia-compact-journal .mriia-date-action-row {
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        gap: 1px;
+                    }
+                    .mriia-compact-journal .mriia-date-action-row .mriia-random-grade-button {
+                        flex: 0 0 34px;
+                        width: 34px;
+                    }
+                    .mriia-compact-journal .mriia-date-action-row .mriia-delete-grades-button {
+                        flex: 0 0 22px;
+                        width: 22px;
                     }
                     .mriia-compact-journal .mriia-date-column-button {
                         display: inline-flex;
