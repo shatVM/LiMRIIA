@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.41
+// @version      5.42
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.41';
+    const SCRIPT_VERSION = '5.42';
 
-    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:33';
+    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:37';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -1056,6 +1056,92 @@
 
     let mriiaPanelNotice = '';
 
+    const MRIAA_CORNER_IDLE_DELAY = 10000;
+
+    let mriiaCornerExpanded = false;
+
+    let mriiaCornerCollapseTimer = null;
+
+    let mriiaCornerLastText = null;
+
+    function applyMriiaCornerState() {
+
+        if (document.body) {
+
+            document.body.classList.toggle(
+                'mriia-corner-collapsed',
+                !mriiaCornerExpanded
+            );
+
+        }
+
+        const toggle =
+            document.getElementById('mriia-corner-toggle');
+
+        if (!toggle) {
+
+            return;
+
+        }
+
+        toggle.textContent =
+            mriiaCornerExpanded ? '▾' : '▸';
+
+        toggle.title =
+            mriiaCornerExpanded
+                ? 'Згорнути панель'
+                : 'Розгорнути панель';
+
+        toggle.setAttribute(
+            'aria-expanded',
+            String(mriiaCornerExpanded)
+        );
+
+    }
+
+    function scheduleMriiaCornerCollapse() {
+
+        if (mriiaCornerCollapseTimer !== null) {
+
+            clearTimeout(mriiaCornerCollapseTimer);
+            mriiaCornerCollapseTimer = null;
+
+        }
+
+        if (!mriiaCornerExpanded) {
+
+            return;
+
+        }
+
+        mriiaCornerCollapseTimer = setTimeout(() => {
+
+            mriiaCornerCollapseTimer = null;
+            mriiaCornerExpanded = false;
+            applyMriiaCornerState();
+
+        }, MRIAA_CORNER_IDLE_DELAY);
+
+    }
+
+    function setMriiaCornerExpanded(expanded) {
+
+        mriiaCornerExpanded = Boolean(expanded);
+        applyMriiaCornerState();
+        scheduleMriiaCornerCollapse();
+
+    }
+
+    function resetMriiaCornerIdleTimer() {
+
+        if (mriiaCornerExpanded) {
+
+            scheduleMriiaCornerCollapse();
+
+        }
+
+    }
+
     function renderMriiaPanel() {
 
         const panel =
@@ -1085,6 +1171,27 @@
         if (panel.classList.contains('mriia-message-preview') !== isPreview) {
 
             panel.classList.toggle('mriia-message-preview', isPreview);
+
+        }
+
+        const hasActiveContent = Boolean(
+            mriiaPanelPreview ||
+            mriiaPanelNotice ||
+            selectedMriiaStudents.size
+        );
+
+        if (nextText !== mriiaCornerLastText) {
+
+            mriiaCornerLastText = nextText;
+
+            if (
+                hasActiveContent &&
+                document.getElementById('mriia-corner-toggle')
+            ) {
+
+                setMriiaCornerExpanded(true);
+
+            }
 
         }
 
@@ -2611,6 +2718,21 @@
 
             };
 
+            if (button.dataset.mriiaCornerActivityBound !== 'true') {
+
+                button.dataset.mriiaCornerActivityBound = 'true';
+
+                ['mouseenter', 'click', 'focus'].forEach(type => {
+
+                    button.addEventListener(
+                        type,
+                        resetMriiaCornerIdleTimer
+                    );
+
+                });
+
+            }
+
         });
 
         let panel =
@@ -2628,6 +2750,43 @@
 
         }
 
+        if (panel.dataset.mriiaCornerActivityBound !== 'true') {
+
+            panel.dataset.mriiaCornerActivityBound = 'true';
+
+            ['mouseenter', 'click'].forEach(type => {
+
+                panel.addEventListener(
+                    type,
+                    resetMriiaCornerIdleTimer
+                );
+
+            });
+
+        }
+
+        let toggle =
+            document.getElementById('mriia-corner-toggle');
+
+        if (!toggle) {
+
+            toggle = document.createElement('button');
+            toggle.id = 'mriia-corner-toggle';
+            toggle.type = 'button';
+            toggle.className = 'mriia-corner-toggle';
+            toggle.addEventListener('click', event => {
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                setMriiaCornerExpanded(!mriiaCornerExpanded);
+
+            });
+            document.body.appendChild(toggle);
+
+        }
+
+        applyMriiaCornerState();
         renderMriiaPanel();
 
     }
@@ -5365,6 +5524,39 @@
                     }
                     #mriia-student-panel-content.mriia-message-preview {
                         font-weight: 600;
+                    }
+                    #mriia-corner-toggle {
+                        position: fixed;
+                        right: 20px;
+                        bottom: 20px;
+                        z-index: 2147483647;
+                        display: flex;
+                        width: 34px;
+                        height: 34px;
+                        align-items: center;
+                        justify-content: center;
+                        padding: 0;
+                        border: 0;
+                        border-radius: 50%;
+                        background: #455a64;
+                        color: #fff;
+                        box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+                        cursor: pointer;
+                        font: 600 16px/1 sans-serif;
+                    }
+                    #mriia-corner-toggle:hover {
+                        background: #37474f;
+                    }
+                    #mriia-absent-button {
+                        bottom: 62px !important;
+                    }
+                    #mriia-present-button {
+                        bottom: 124px !important;
+                    }
+                    body.mriia-corner-collapsed #mriia-student-panel,
+                    body.mriia-corner-collapsed #mriia-absent-button,
+                    body.mriia-corner-collapsed #mriia-present-button {
+                        display: none !important;
                     }
                     .mriia-compact-journal .mriia-date-actions {
                         position: relative;
