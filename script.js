@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.44
+// @version      5.45
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.44';
+    const SCRIPT_VERSION = '5.45';
 
-    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 13:00';
+    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 13:26';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -2162,7 +2162,12 @@
     }
 
 
-    async function deleteMriiaColumnGrades(header, date, deleteButton) {
+    async function deleteMriiaColumnGrades(
+        header,
+        date,
+        deleteButton,
+        options = {}
+    ) {
 
         if (deleteButton.dataset.deleting === 'true') {
 
@@ -2181,6 +2186,7 @@
         }
 
         if (
+            options.confirm !== false &&
             typeof window.confirm === 'function' &&
             !window.confirm(`Видалити всі оцінки у стовпчику за ${date}?`)
         ) {
@@ -2603,9 +2609,192 @@
             bulkButton.dataset.columnIndex = String(columnIndex);
             randomButton.dataset.columnIndex = String(columnIndex);
             deleteButton.dataset.columnIndex = String(columnIndex);
+            deleteButton.dataset.date = date;
             updateMriiaDateButtonState(button);
 
         });
+
+        initMriiaDeleteAllButton();
+
+    }
+
+
+    async function deleteAllMriiaJournalGrades(deleteAllButton) {
+
+        if (deleteAllButton.dataset.deleting === 'true') {
+
+            return;
+
+        }
+
+        const columns =
+            [...document.querySelectorAll('.mriia-delete-grades-button')]
+                .map(deleteButton => ({
+                    date: deleteButton.dataset.date || '',
+                    columnIndex: deleteButton.dataset.columnIndex || '',
+                }))
+                .filter(column => column.date);
+
+        if (!columns.length) {
+
+            showMriiaPanelNotice('Не знайдено кнопок видалення оцінок.');
+
+            return;
+
+        }
+
+        if (
+            typeof window.confirm === 'function' &&
+            !window.confirm('Видалити всі оцінки в журналі?')
+        ) {
+
+            return;
+
+        }
+
+        deleteAllButton.dataset.deleting = 'true';
+        deleteAllButton.setAttribute('aria-pressed', 'true');
+        deleteAllButton.classList.add('is-selected');
+        showMriiaPanelNotice('Видаляю всі оцінки журналу…');
+
+        let processed = 0;
+
+        try {
+
+            for (const column of columns) {
+
+                const deleteButton =
+                    [...document.querySelectorAll('.mriia-delete-grades-button')]
+                        .find(button =>
+                            button.dataset.date === column.date &&
+                            button.dataset.columnIndex === column.columnIndex &&
+                            button.dataset.deleting !== 'true'
+                        );
+
+                const header =
+                    deleteButton?.closest('th');
+
+                if (!deleteButton || !header) {
+
+                    continue;
+
+                }
+
+                showMriiaPanelNotice(
+                    `Видаляю оцінки: стовпчик ${processed + 1} із ${columns.length} (${column.date})…`
+                );
+
+                await deleteMriiaColumnGrades(
+                    header,
+                    column.date,
+                    deleteButton,
+                    { confirm: false }
+                );
+
+                processed += 1;
+
+            }
+
+            showMriiaPanelNotice(
+                `Видалення журналу завершено: опрацьовано стовпчиків ${processed}.`
+            );
+
+        } catch (error) {
+
+            log('Видалення всіх оцінок журналу не виконано:', error);
+            showMriiaPanelNotice(
+                `Видалення журналу не виконано: ${error.message}`
+            );
+
+        } finally {
+
+            deleteAllButton.dataset.deleting = 'false';
+            deleteAllButton.setAttribute('aria-pressed', 'false');
+            deleteAllButton.classList.remove('is-selected');
+
+        }
+
+    }
+
+
+    function initMriiaDeleteAllButton() {
+
+        if (location.pathname !== '/Diary') {
+
+            return;
+
+        }
+
+        const table =
+            document.querySelector('.table-schedule');
+
+        const headerRow =
+            table?.querySelector('tr');
+
+        if (!table || !headerRow) {
+
+            return;
+
+        }
+
+        const studentsHeader =
+            [...headerRow.children].find(cell => {
+
+                if (cell.querySelector('.mriia-date-actions')) {
+
+                    return false;
+
+                }
+
+                const clone = cell.cloneNode(true);
+                clone
+                    .querySelectorAll(
+                        '.mriia-delete-all-grades-button, .table-eps-icon'
+                    )
+                    .forEach(element => element.remove());
+
+                return clone.textContent
+                    .replace(/\s+/g, ' ')
+                    .trim()
+                    .toLocaleLowerCase('uk-UA') === 'учні';
+
+            });
+
+        if (!studentsHeader) {
+
+            return;
+
+        }
+
+        let button =
+            studentsHeader.querySelector('.mriia-delete-all-grades-button');
+
+        if (!button) {
+
+            button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'mriia-delete-all-grades-button';
+            button.textContent = '🗑';
+            button.title = 'Видалити всі оцінки журналу';
+            button.setAttribute(
+                'aria-label',
+                'Видалити всі оцінки журналу'
+            );
+            button.setAttribute('aria-pressed', 'false');
+            button.dataset.deleting = 'false';
+
+            button.addEventListener('click', event => {
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                deleteAllMriiaJournalGrades(button);
+
+            });
+
+            studentsHeader.appendChild(button);
+
+        }
 
     }
 
@@ -5689,6 +5878,29 @@
                         background: #b31414;
                     }
                     .mriia-compact-journal .mriia-delete-grades-button.is-selected {
+                        opacity: .55;
+                        cursor: wait;
+                    }
+                    .mriia-delete-all-grades-button {
+                        display: inline-flex;
+                        width: 18px;
+                        height: 18px;
+                        align-items: center;
+                        justify-content: center;
+                        margin-left: 4px;
+                        padding: 0;
+                        border: 0;
+                        border-radius: 3px;
+                        background: #d93025;
+                        color: #fff;
+                        cursor: pointer;
+                        font: 600 10px/18px sans-serif;
+                        vertical-align: middle;
+                    }
+                    .mriia-delete-all-grades-button:hover {
+                        background: #b31414;
+                    }
+                    .mriia-delete-all-grades-button.is-selected {
                         opacity: .55;
                         cursor: wait;
                     }
