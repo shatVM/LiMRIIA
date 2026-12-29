@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.43
+// @version      5.44
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.43';
+    const SCRIPT_VERSION = '5.44';
 
-    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:48';
+    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 13:00';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -5587,6 +5587,11 @@
                         gap: 1px;
                         height: 30px;
                         margin: 0 auto;
+                        opacity: .3;
+                        transition: opacity .2s;
+                    }
+                    .mriia-compact-journal .mriia-date-actions:hover {
+                        opacity: .7;
                     }
                     .mriia-compact-journal .mriia-date-import-row,
                     .mriia-compact-journal .mriia-date-action-row {
@@ -5604,10 +5609,12 @@
                         width: 34px;
                     }
                     .mriia-compact-journal .mriia-date-action-row .mriia-random-grade-button {
+                        order: 2;
                         flex: 0 0 34px;
                         width: 34px;
                     }
                     .mriia-compact-journal .mriia-date-action-row .mriia-delete-grades-button {
+                        order: 1;
                         flex: 0 0 22px;
                         width: 22px;
                     }
