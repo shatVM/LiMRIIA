@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LiMRIIA
 // @namespace    https://lyceum.ztu.edu.ua/
-// @version      5.42
+// @version      5.43
 // @description  Вибір учнів у Google Classroom, підготовка повідомлення у WhatsApp і копіювання оцінок JustClass
 // @match        https://classroom.google.com/*
 // @match        https://web.whatsapp.com/*
@@ -30,9 +30,9 @@
 
     const APP_NAME = 'LiMRIIA';
 
-    const SCRIPT_VERSION = '5.42';
+    const SCRIPT_VERSION = '5.43';
 
-    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:37';
+    const SCRIPT_BUILD_TIMESTAMP = '29.12.26 12:48';
 
     const WHATSAPP_CHAT_NAME = 'Відвідування';
 
@@ -1084,18 +1084,37 @@
 
         }
 
-        toggle.textContent =
+        const nextText =
             mriiaCornerExpanded ? '▾' : '▸';
 
-        toggle.title =
+        if (toggle.textContent !== nextText) {
+
+            toggle.textContent = nextText;
+
+        }
+
+        const nextTitle =
             mriiaCornerExpanded
                 ? 'Згорнути панель'
                 : 'Розгорнути панель';
 
-        toggle.setAttribute(
-            'aria-expanded',
-            String(mriiaCornerExpanded)
-        );
+        if (toggle.title !== nextTitle) {
+
+            toggle.title = nextTitle;
+
+        }
+
+        const nextAriaExpanded =
+            String(mriiaCornerExpanded);
+
+        if (toggle.getAttribute('aria-expanded') !== nextAriaExpanded) {
+
+            toggle.setAttribute(
+                'aria-expanded',
+                nextAriaExpanded
+            );
+
+        }
 
     }
 
